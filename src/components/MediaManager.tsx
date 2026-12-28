@@ -10,6 +10,7 @@ import {
   XIcon,
 } from "./Icons";
 import { fetchAsFile, mediaTypeOf, processImage, type MediaType } from "@/lib/upload-client";
+import { photoName } from "@/lib/post-format";
 
 /** A photo/video in the editor: either already stored (`id` + `url`) or a local `file` awaiting upload. */
 export type EditorMedia = {
@@ -19,7 +20,19 @@ export type EditorMedia = {
   id?: string;
   url?: string;
   file?: File;
+  /** Name of the stored photo this one replaces (after a rotate), so text that placed it keeps it. */
+  replaces?: string;
 };
+
+/** The name a post's text uses to place this photo. */
+export function mediaToken(item: EditorMedia): string {
+  return item.url ? photoName(item.url) : `new-${item.key}`;
+}
+
+/** Every name the text might use for this photo. */
+export function mediaTokens(item: EditorMedia): string[] {
+  return item.replaces ? [mediaToken(item), item.replaces] : [mediaToken(item)];
+}
 
 let keyCounter = 0;
 const nextKey = () => `m${++keyCounter}`;
@@ -34,7 +47,7 @@ export function existingMedia(items: { id: string; url: string; type: string }[]
   }));
 }
 
-function localMedia(file: File): EditorMedia {
+export function localMedia(file: File): EditorMedia {
   return { key: nextKey(), type: mediaTypeOf(file), file, preview: URL.createObjectURL(file) };
 }
 
@@ -45,9 +58,15 @@ function revoke(item: EditorMedia) {
 export default function MediaManager({
   items,
   onChange,
+  isPlaced,
+  onPlace,
 }: {
   items: EditorMedia[];
   onChange: (items: EditorMedia[]) => void;
+  /** Whether the text already shows this photo. */
+  isPlaced?: (item: EditorMedia) => boolean;
+  /** Put this photo into the text, where the cursor was. */
+  onPlace?: (item: EditorMedia) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busyKeys, setBusyKeys] = useState<Set<string>>(new Set());
@@ -102,7 +121,13 @@ export default function MediaManager({
       onChange(
         itemsRef.current.map((i) =>
           i.key === key
-            ? { key, type: "image", file: rotated, preview: URL.createObjectURL(rotated) }
+            ? {
+                key,
+                type: "image",
+                file: rotated,
+                preview: URL.createObjectURL(rotated),
+                replaces: item.url ? photoName(item.url) : item.replaces,
+              }
             : i
         )
       );
@@ -130,12 +155,15 @@ export default function MediaManager({
 
   return (
     <div>
-      <div className="flex items-baseline justify-between mb-3">
+      <div className="flex items-baseline justify-between mb-1">
         <p className="label mb-0">Photos &amp; videos</p>
         {items.length > 1 && (
           <p className="text-xs text-muted">Drag or use the arrows to reorder</p>
         )}
       </div>
+      <p className="text-xs text-muted mb-3">
+        Photos you put in the text appear there. Any others show at the top of the post.
+      </p>
 
       <div
         onDragOver={(e) => {
@@ -190,6 +218,20 @@ export default function MediaManager({
                       Cover
                     </span>
                   )}
+                  {onPlace &&
+                    (isPlaced?.(item) ? (
+                      <span className="absolute top-10 left-2 rounded-full bg-success px-2 py-0.5 text-[11px] font-medium text-white">
+                        In the text
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onPlace(item)}
+                        className="absolute top-10 left-2 h-7 px-2.5 rounded-full bg-surface/95 text-[11px] font-medium text-ink shadow-sm hover:bg-surface"
+                      >
+                        Put in text
+                      </button>
+                    ))}
                   {item.type === "video" && (
                     <span className="absolute bottom-2 left-2 rounded-full bg-ink/80 px-2 py-0.5 text-[11px] font-medium text-white">
                       Video

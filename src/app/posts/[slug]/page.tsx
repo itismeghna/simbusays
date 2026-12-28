@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { formatDate, readingTime } from "@/lib/format";
 import { getCurrentUser } from "@/lib/auth";
 import MediaGallery from "@/components/MediaGallery";
+import PostBody from "@/components/PostBody";
+import { photoName, placedPhotoNames } from "@/lib/post-format";
 import CommentSection from "@/components/CommentSection";
 import SubscribeBox from "@/components/SubscribeBox";
 import ShareButtons from "@/components/ShareButtons";
@@ -37,10 +39,10 @@ export default async function PostPage({
   const isAdmin = user?.role === "ADMIN";
   if (post.status !== "PUBLISHED" && !isOwner && !isAdmin) notFound();
 
-  const paragraphs = post.body
-    .replace(/\r\n/g, "\n")
-    .split(/\n{2,}/)
-    .filter(Boolean);
+  // Photos placed in the text show there; the rest stay at the top, as before.
+  const placed = placedPhotoNames(post.body);
+  const photos = new Map(post.media.map((m) => [photoName(m.url), { url: m.url, type: m.type }]));
+  const topMedia = post.media.filter((m) => !placed.has(photoName(m.url)));
 
   const url = `https://simbusays.com/posts/${post.slug}`;
 
@@ -88,14 +90,10 @@ export default async function PostPage({
         </div>
       </div>
 
-      <MediaGallery media={post.media} />
+      <MediaGallery media={topMedia} />
 
-      <div className="space-y-6 text-[17px] sm:text-lg leading-[1.75] text-ink/90 mt-10">
-        {paragraphs.map((p, i) => (
-          <p key={i} className="whitespace-pre-line">
-            {p}
-          </p>
-        ))}
+      <div className="mt-10">
+        <PostBody body={post.body} photos={photos} />
       </div>
 
       {post.status === "PUBLISHED" && <SubscribeBox />}

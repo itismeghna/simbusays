@@ -66,3 +66,50 @@ body {
     @apply block text-sm font-medium text-ink mb-1.5;
   }
 }
+
+/* A post's words. Writers format with the editor's toolbar (see PostBody). */
+@layer components {
+  .post-body {
+    @apply text-[17px] sm:text-lg leading-[1.75] text-ink/90;
+  }
+  .post-body > * + * {
+    @apply mt-6;
+  }
+  .post-body h2 {
+    @apply font-display text-2xl sm:text-3xl font-medium tracking-tight text-ink leading-snug mt-14;
+  }
+  .post-body h3 {
+    @apply font-display text-xl sm:text-2xl font-medium tracking-tight text-ink leading-snug mt-10;
+  }
+  .post-body h2 + *,
+  .post-body h3 + * {
+    @apply mt-3;
+  }
+  .post-body strong {
+    @apply font-semibold text-ink;
+  }
+  .post-body em {
+    @apply italic;
+  }
+  .post-body a {
+    @apply text-accent underline underline-offset-4 decoration-accent/40 hover:decoration-accent;
+  }
+  .post-body blockquote {
+    @apply border-l-2 border-accent pl-5 font-display italic text-xl sm:text-2xl leading-snug text-ink my-10;
+  }
+  .post-body ul {
+    @apply list-disc pl-6 space-y-2 marker:text-accent;
+  }
+  .post-body ol {
+    @apply list-decimal pl-6 space-y-2 marker:text-muted;
+  }
+  .post-body hr {
+    @apply border-line my-12;
+  }
+  .post-body figure + figure {
+    @apply mt-4;
+  }
+  .post-body figcaption {
+    @apply mt-3 text-center text-sm italic text-muted;
+  }
+}
