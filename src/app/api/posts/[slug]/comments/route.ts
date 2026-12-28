@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { parseCommentImage } from "@/lib/media";
 
 export async function POST(
   request: NextRequest,
@@ -14,8 +15,12 @@ export async function POST(
   const { slug } = await params;
   const body = await request.json();
   const text = String(body.body ?? "").trim().slice(0, 2000);
+  const imageUrl = parseCommentImage(body.imageUrl);
 
-  if (!text) {
+  if (imageUrl === undefined) {
+    return NextResponse.json({ error: "That photo couldn't be attached." }, { status: 400 });
+  }
+  if (!text && !imageUrl) {
     return NextResponse.json({ error: "Comment can't be empty." }, { status: 400 });
   }
 
@@ -25,7 +30,7 @@ export async function POST(
   }
 
   const comment = await prisma.comment.create({
-    data: { postId: post.id, userId: user.id, body: text },
+    data: { postId: post.id, userId: user.id, body: text, imageUrl },
     include: { user: { select: { name: true } } },
   });
 

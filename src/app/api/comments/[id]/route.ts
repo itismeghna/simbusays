@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { removeStorageObjects } from "@/lib/media";
 
 export async function PATCH(
   request: NextRequest,
@@ -22,7 +23,7 @@ export async function PATCH(
 
   const { body } = await request.json();
   const text = String(body ?? "").trim().slice(0, 2000);
-  if (!text) {
+  if (!text && !comment.imageUrl) {
     return NextResponse.json({ error: "Comment can't be empty." }, { status: 400 });
   }
 
@@ -49,5 +50,6 @@ export async function DELETE(
   }
 
   await prisma.comment.delete({ where: { id } });
+  if (comment.imageUrl) await removeStorageObjects([comment.imageUrl]);
   return NextResponse.json({ ok: true });
 }

@@ -65,6 +65,8 @@ model Comment {
   userId    String
   user      User     @relation(fields: [userId], references: [id])
   body      String
+  // An optional photo attached to the comment (lives in the media bucket).
+  imageUrl  String?
   createdAt DateTime @default(now())
 }
 
@@ -81,5 +83,12 @@ model SitePortrait {
   id        String   @id @default(cuid())
   url       String
   active    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// Readers who asked to hear about new posts by email.
+model Subscriber {
+  id        String   @id @default(cuid())
+  email     String   @unique
   createdAt DateTime @default(now())
 }

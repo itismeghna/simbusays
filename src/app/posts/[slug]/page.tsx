@@ -5,6 +5,7 @@ import { formatDate, readingTime } from "@/lib/format";
 import { getCurrentUser } from "@/lib/auth";
 import MediaGallery from "@/components/MediaGallery";
 import CommentSection from "@/components/CommentSection";
+import SubscribeBox from "@/components/SubscribeBox";
 import ShareButtons from "@/components/ShareButtons";
 import PostActions from "@/components/PostActions";
 import Avatar from "@/components/Avatar";
@@ -96,6 +97,8 @@ export default async function PostPage({
           </p>
         ))}
       </div>
+
+      {post.status === "PUBLISHED" && <SubscribeBox />}
 
       <CommentSection slug={post.slug} comments={post.comments} currentUser={user} />
     </article>

@@ -12,6 +12,17 @@ export function storagePathFromUrl(url: string) {
   return url.startsWith(PUBLIC_PREFIX) ? url.slice(PUBLIC_PREFIX.length) : null;
 }
 
+const IMAGE_EXTENSIONS = /\.(jpe?g|png|gif|webp|heic|heif|avif)$/i;
+
+/** A comment photo must be an image that lives in our own bucket. */
+export function parseCommentImage(raw: unknown): string | null | undefined {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw !== "string") return undefined;
+  const storagePath = storagePathFromUrl(raw);
+  if (!storagePath || !IMAGE_EXTENSIONS.test(storagePath)) return undefined;
+  return raw;
+}
+
 /** Validates client-supplied media, keeping only items that live in our own bucket. */
 export function parseMediaInput(raw: unknown): MediaInput[] | null {
   if (!Array.isArray(raw)) return null;

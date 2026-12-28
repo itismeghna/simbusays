@@ -5,6 +5,7 @@ import { readingTime } from "@/lib/format";
 import { categoryLabel, isCategory } from "@/lib/categories";
 import PostCard, { FeaturedPostCard } from "@/components/PostCard";
 import CategoryCloud from "@/components/CategoryCloud";
+import SubscribeBox from "@/components/SubscribeBox";
 import { getLogoUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -108,6 +109,10 @@ export default async function HomePage({
           )}
         </>
       )}
+
+      <div className="max-w-2xl mx-auto">
+        <SubscribeBox />
+      </div>
     </div>
   );
 }

@@ -89,6 +89,16 @@ export default function HeaderAuthMenu({
           )}
           {user.role === "ADMIN" && (
             <Link
+              href="/settings/subscribers"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="block rounded-lg px-3 py-2 text-sm hover:bg-subtle"
+            >
+              Subscribers
+            </Link>
+          )}
+          {user.role === "ADMIN" && (
+            <Link
               href="/settings/logo"
               role="menuitem"
               onClick={() => setOpen(false)}
