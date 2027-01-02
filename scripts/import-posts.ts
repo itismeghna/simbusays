@@ -5,6 +5,9 @@
  *   post.json  – { "title": "...", "category": "Nature" }   (optional "slug")
  *   body.md    – the story; pictures written as ![caption](photo:local-file.jpg)
  *   the picture files named in body.md
+ * A picture can also be one already on the site (photo:<storage file name>),
+ * or a piece cut from one: post.json "crops": { "pie.jpg": { "from": "<storage
+ * file name>", "left": 0, "top": 0, "width": 100, "height": 100 } }.
  *
  * A folder is imported once per version of its files: a marker named after a
  * hash of the files is claimed in storage first, so later builds skip it.
@@ -32,6 +35,9 @@ const TYPES: Record<string, string> = {
   ".gif": "image/gif",
   ".mp4": "video/mp4",
 };
+
+/** A file name the site's storage gives out: a random id plus an extension. */
+const STORED_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]+$/;
 
 type Folder = { dir: string; name: string };
 
@@ -69,6 +75,20 @@ async function main() {
       const category = meta.category ?? null;
       const slug = String(meta.slug ?? slugify(title, { lower: true, strict: true }));
       let body = fs.readFileSync(path.join(dir, "body.md"), "utf8").replace(/\r\n/g, "\n").trim();
+      const crops: Record<string, { from: string; left: number; top: number; width: number; height: number }> =
+        meta.crops ?? {};
+      const uploadBytes = async (bytes: Buffer, ext: string, label: string) => {
+        const stored = `${crypto.randomUUID()}${ext}`;
+        const up = await storage.upload(stored, bytes, { contentType: TYPES[ext] });
+        if (up.error) throw new Error(`${name}: upload of ${label} failed: ${up.error.message}`);
+        return stored;
+      };
+      const download = async (stored: string) => {
+        if (!STORED_NAME.test(stored)) throw new Error(`${name}: not a stored picture: ${stored}`);
+        const res = await fetch(storage.getPublicUrl(stored).data.publicUrl);
+        if (!res.ok) throw new Error(`${name}: could not fetch ${stored} (${res.status})`);
+        return Buffer.from(await res.arrayBuffer());
+      };
       if (!title || !body || !slug) throw new Error(`${name}: title and body.md are required`);
       if (category !== null && !isCategory(category)) throw new Error(`${name}: unknown category ${category}`);
 
@@ -97,10 +117,25 @@ async function main() {
           if (renamed.has(local)) continue;
           const file = path.join(dir, path.basename(local));
           const ext = path.extname(local).toLowerCase();
-          if (!fs.existsSync(file) || !TYPES[ext]) throw new Error(`${name}: missing picture ${local}`);
-          const stored = `${crypto.randomUUID()}${ext}`;
-          const up = await storage.upload(stored, fs.readFileSync(file), { contentType: TYPES[ext] });
-          if (up.error) throw new Error(`${name}: upload of ${local} failed: ${up.error.message}`);
+          if (!TYPES[ext]) throw new Error(`${name}: unsupported picture ${local}`);
+          let stored: string;
+          if (fs.existsSync(file)) {
+            stored = await uploadBytes(fs.readFileSync(file), ext, local);
+          } else if (crops[local]) {
+            const c = crops[local];
+            const source = await download(c.from);
+            const { default: sharp } = await import("sharp");
+            const cut = await sharp(source)
+              .extract({ left: c.left, top: c.top, width: c.width, height: c.height })
+              .jpeg({ quality: 88 })
+              .toBuffer();
+            stored = await uploadBytes(cut, ".jpg", local);
+          } else if (STORED_NAME.test(local)) {
+            await download(local); // make sure it is really there
+            stored = local;
+          } else {
+            throw new Error(`${name}: missing picture ${local}`);
+          }
           renamed.set(local, stored);
           media.push({
             url: storage.getPublicUrl(stored).data.publicUrl,
