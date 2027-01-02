@@ -15,6 +15,7 @@ import PostBody, { type PlaceablePhoto } from "./PostBody";
 import { processImage, uploadFiles } from "@/lib/upload-client";
 import { CATEGORIES } from "@/lib/categories";
 import { PHOTO_PREFIX, photoName, placedPhotoNames } from "@/lib/post-format";
+import { hasFormatting, hasPictures, htmlToPostText } from "@/lib/paste-format";
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -49,6 +50,7 @@ export default function PostEditor({
   const [error, setError] = useState("");
   const [status, setStatus] = useState<"idle" | "uploading" | "saving">("idle");
   const [previewing, setPreviewing] = useState(false);
+  const [pasteNote, setPasteNote] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
@@ -92,6 +94,58 @@ export default function PostEditor({
     if (!file || !(file.type.startsWith("image/") || file.type.startsWith("video/"))) return;
     const item = localMedia(await processImage(file));
     placePhoto(item, [...media, item]);
+  }
+
+  /** Adds pictures to the post and places them in the text at the cursor. */
+  async function insertPictures(files: File[], at: number) {
+    const pictures = files.filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
+    if (pictures.length === 0) return;
+    const items = await Promise.all(pictures.map(async (f) => localMedia(await processImage(f))));
+    const block = items.map((item) => `![](${PHOTO_PREFIX}${mediaToken(item)})`).join("\n\n");
+    const edit = insertBlock(body, at, block);
+    setBody(edit.text);
+    setMediaState([...media, ...items]);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(edit.selStart, edit.selEnd);
+    });
+  }
+
+  function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const el = e.currentTarget;
+    const files = Array.from(e.clipboardData.files);
+    if (files.some((f) => f.type.startsWith("image/"))) {
+      e.preventDefault();
+      setPasteNote("");
+      void insertPictures(files, el.selectionEnd);
+      return;
+    }
+
+    const html = e.clipboardData.getData("text/html");
+    if (!html || !hasFormatting(html)) return; // plain text pastes as usual
+    e.preventDefault();
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    setPasteNote(
+      hasPictures(html)
+        ? "Pictures don't come along when you paste text. Click where each one goes and press Photo."
+        : ""
+    );
+    void htmlToPostText(html).then((text) => {
+      const next = body.slice(0, start) + text + body.slice(end);
+      setBody(next);
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(start + text.length, start + text.length);
+      });
+    });
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLTextAreaElement>) {
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void insertPictures(files, e.currentTarget.selectionEnd);
   }
 
   function handleShortcut(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -262,12 +316,26 @@ export default function PostEditor({
       ) : (
         <textarea
           ref={textareaRef}
-          placeholder="Tell your story… Leave a blank line between paragraphs. Select words and use the buttons above to style them."
+          placeholder="Tell your story… Leave a blank line between paragraphs. Select words and use the buttons above to style them, or paste a picture right where it goes."
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={handleShortcut}
+          onPaste={handlePaste}
+          onDrop={handleDrop}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+          }}
           className="w-full min-h-64 bg-transparent text-lg leading-[1.75] placeholder:text-faint resize-none field-sizing-content focus:outline-none"
         />
+      )}
+
+      {pasteNote && (
+        <p className="mt-3 rounded-lg bg-accent-soft px-4 py-3 text-sm text-accent flex items-start justify-between gap-3">
+          <span>{pasteNote}</span>
+          <button type="button" onClick={() => setPasteNote("")} aria-label="Dismiss" className="leading-none">
+            &times;
+          </button>
+        </p>
       )}
 
       <div className="mt-10 pt-8 border-t border-line">
