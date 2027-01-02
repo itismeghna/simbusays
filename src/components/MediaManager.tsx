@@ -47,8 +47,13 @@ export function existingMedia(items: { id: string; url: string; type: string }[]
   }));
 }
 
-export function localMedia(file: File): EditorMedia {
-  return { key: nextKey(), type: mediaTypeOf(file), file, preview: URL.createObjectURL(file) };
+/** A key for a picture that is still on its way (e.g. being copied from the web). */
+export function reserveKey(): string {
+  return nextKey();
+}
+
+export function localMedia(file: File, key = nextKey()): EditorMedia {
+  return { key, type: mediaTypeOf(file), file, preview: URL.createObjectURL(file) };
 }
 
 function revoke(item: EditorMedia) {
@@ -91,7 +96,7 @@ export default function MediaManager({
     setPreparing((n) => n + files.length);
     const prepared = await Promise.all(files.map((f) => processImage(f)));
     setPreparing((n) => n - files.length);
-    onChange([...itemsRef.current, ...prepared.map(localMedia)]);
+    onChange([...itemsRef.current, ...prepared.map((f) => localMedia(f))]);
   }
 
   function remove(key: string) {
@@ -162,7 +167,7 @@ export default function MediaManager({
         )}
       </div>
       <p className="text-xs text-muted mb-3">
-        Photos you put in the text appear there. Any others show at the top of the post.
+        Pictures in your story appear where you put them. Any others show at the top of the post.
       </p>
 
       <div
@@ -221,7 +226,7 @@ export default function MediaManager({
                   {onPlace &&
                     (isPlaced?.(item) ? (
                       <span className="absolute top-10 left-2 rounded-full bg-success px-2 py-0.5 text-[11px] font-medium text-white">
-                        In the text
+                        In the story
                       </span>
                     ) : (
                       <button
@@ -229,7 +234,7 @@ export default function MediaManager({
                         onClick={() => onPlace(item)}
                         className="absolute top-10 left-2 h-7 px-2.5 rounded-full bg-surface/95 text-[11px] font-medium text-ink shadow-sm hover:bg-surface"
                       >
-                        Put in text
+                        Put in story
                       </button>
                     ))}
                   {item.type === "video" && (

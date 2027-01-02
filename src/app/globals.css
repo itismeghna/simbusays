@@ -113,3 +113,23 @@ body {
     @apply mt-3 text-center text-sm italic text-muted;
   }
 }
+
+/* The story editor looks like the finished post, plus a few writing aids. */
+@layer components {
+  .editor-body {
+    @apply min-h-72;
+  }
+  .editor-body p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    @apply float-left h-0 pointer-events-none text-faint;
+  }
+  .editor-photo {
+    @apply my-8 rounded-xl;
+  }
+  .editor-photo.is-selected {
+    @apply ring-2 ring-accent ring-offset-4 ring-offset-paper;
+  }
+  .editor-body .ProseMirror-selectednode {
+    @apply outline-none;
+  }
+}

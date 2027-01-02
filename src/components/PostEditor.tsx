@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import MediaManager, {
@@ -8,23 +8,14 @@ import MediaManager, {
   localMedia,
   mediaToken,
   mediaTokens,
+  reserveKey,
   type EditorMedia,
 } from "./MediaManager";
-import FormatToolbar, { insertBlock, wrapSelection } from "./FormatToolbar";
-import PostBody, { type PlaceablePhoto } from "./PostBody";
+import RichEditor, { type RichEditorHandle } from "./editor/RichEditor";
+import { PhotoLookup, type PhotoState } from "./editor/PhotoNode";
 import { processImage, uploadFiles } from "@/lib/upload-client";
 import { CATEGORIES } from "@/lib/categories";
 import { PHOTO_PREFIX, photoName, placedPhotoNames } from "@/lib/post-format";
-import { hasFormatting, hasPictures, htmlToPostText } from "@/lib/paste-format";
-
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Takes a removed photo out of the text too, so nothing points at it. */
-function withoutPhoto(text: string, token: string) {
-  return text
-    .replace(new RegExp(`\\n*!\\[[^\\]]*\\]\\(${escapeRegExp(PHOTO_PREFIX + token)}\\)\\n*`, "g"), "\n\n")
-    .replace(/^\n+/, "");
-}
 
 type ExistingPost = {
   slug: string;
@@ -49,127 +40,101 @@ export default function PostEditor({
   const [media, setMediaState] = useState<EditorMedia[]>(() => existingMedia(existingPost?.media ?? []));
   const [error, setError] = useState("");
   const [status, setStatus] = useState<"idle" | "uploading" | "saving">("idle");
-  const [previewing, setPreviewing] = useState(false);
-  const [pasteNote, setPasteNote] = useState("");
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
+  // Pictures being copied in from a paste, and the ones that couldn't be.
+  const [importing, setImporting] = useState<Set<string>>(() => new Set());
+  const [failed, setFailed] = useState<Set<string>>(() => new Set());
+  const editorRef = useRef<RichEditorHandle>(null);
 
-  const placed = useMemo(() => placedPhotoNames(body), [body]);
+  const placed = placedPhotoNames(body);
   const isPlaced = (item: EditorMedia) => mediaTokens(item).some((t) => placed.has(t));
 
-  // What the preview shows for each name the text can use.
-  const previewPhotos = useMemo(() => {
-    const map = new Map<string, PlaceablePhoto>();
-    for (const item of media) {
-      for (const token of mediaTokens(item)) map.set(token, { url: item.preview, type: item.type });
+  // Pictures that have been in the story. Deleting one from the story deletes it from the post.
+  const everPlaced = useRef<Set<string> | null>(null);
+  everPlaced.current ??= new Set(media.filter(isPlaced).map((m) => m.key));
+  useEffect(() => {
+    const gone = media.filter((m) => !isPlaced(m) && everPlaced.current!.has(m.key));
+    for (const m of media) if (isPlaced(m)) everPlaced.current!.add(m.key);
+    if (gone.length > 0) {
+      for (const m of gone) everPlaced.current!.delete(m.key);
+      setMediaState((prev) => prev.filter((m) => !gone.some((g) => g.key === m.key)));
     }
-    return map;
-  }, [media]);
+    // isPlaced is derived from body; media changes only add pictures here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [body]);
 
+  const lookup = useCallback(
+    (token: string): PhotoState | undefined => {
+      const item = media.find((m) => mediaTokens(m).includes(token));
+      if (item) return { status: "ready", url: item.preview, type: item.type };
+      if (importing.has(token)) return { status: "loading" };
+      if (failed.has(token)) return { status: "failed" };
+      return undefined;
+    },
+    [media, importing, failed]
+  );
+
+  /** Removing a picture from the list below takes it out of the story too. */
   function setMedia(next: EditorMedia[]) {
     const removed = media.filter((m) => !next.some((n) => n.key === m.key));
-    if (removed.length > 0) {
-      setBody((text) => removed.flatMap(mediaTokens).reduce(withoutPhoto, text));
-    }
+    if (removed.length > 0) editorRef.current?.removePhotos(removed.flatMap(mediaTokens));
     setMediaState(next);
   }
 
-  /** Puts a photo into the text where the cursor is (or at the end). */
-  function placePhoto(item: EditorMedia, list = media) {
-    const el = textareaRef.current;
-    const at = previewing || !el ? body.length : el.selectionEnd;
-    const edit = insertBlock(body, at, `![](${PHOTO_PREFIX}${mediaToken(item)})`);
-    setBody(edit.text);
-    setMediaState(list);
-    setPreviewing(false);
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus();
-      textareaRef.current?.setSelectionRange(edit.selStart, edit.selEnd);
-    });
+  async function addFiles(files: File[]): Promise<string[]> {
+    const items = await Promise.all(files.map(async (f) => localMedia(await processImage(f))));
+    setMediaState((prev) => [...prev, ...items]);
+    return items.map(mediaToken);
   }
 
-  async function addPhotoHere(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || !(file.type.startsWith("image/") || file.type.startsWith("video/"))) return;
-    const item = localMedia(await processImage(file));
-    placePhoto(item, [...media, item]);
-  }
-
-  /** Adds pictures to the post and places them in the text at the cursor. */
-  async function insertPictures(files: File[], at: number) {
-    const pictures = files.filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
-    if (pictures.length === 0) return;
-    const items = await Promise.all(pictures.map(async (f) => localMedia(await processImage(f))));
-    const block = items.map((item) => `![](${PHOTO_PREFIX}${mediaToken(item)})`).join("\n\n");
-    const edit = insertBlock(body, at, block);
-    setBody(edit.text);
-    setMediaState([...media, ...items]);
-    requestAnimationFrame(() => {
-      textareaRef.current?.focus();
-      textareaRef.current?.setSelectionRange(edit.selStart, edit.selEnd);
-    });
-  }
-
-  function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
-    const el = e.currentTarget;
-    const files = Array.from(e.clipboardData.files);
-    if (files.some((f) => f.type.startsWith("image/"))) {
-      e.preventDefault();
-      setPasteNote("");
-      void insertPictures(files, el.selectionEnd);
-      return;
-    }
-
-    const html = e.clipboardData.getData("text/html");
-    if (!html || !hasFormatting(html)) return; // plain text pastes as usual
-    e.preventDefault();
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    setPasteNote(
-      hasPictures(html)
-        ? "Pictures don't come along when you paste text. Click where each one goes and press Photo."
-        : ""
-    );
-    void htmlToPostText(html).then((text) => {
-      const next = body.slice(0, start) + text + body.slice(end);
-      setBody(next);
-      requestAnimationFrame(() => {
-        el.focus();
-        el.setSelectionRange(start + text.length, start + text.length);
-      });
-    });
-  }
-
-  function handleDrop(e: React.DragEvent<HTMLTextAreaElement>) {
-    const files = Array.from(e.dataTransfer.files);
-    if (files.length === 0) return;
-    e.preventDefault();
-    void insertPictures(files, e.currentTarget.selectionEnd);
-  }
-
-  function handleShortcut(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (!(e.metaKey || e.ctrlKey)) return;
-    const marker = e.key === "b" ? "**" : e.key === "i" ? "*" : null;
-    if (!marker) return;
-    e.preventDefault();
-    const el = e.currentTarget;
-    const edit = wrapSelection(body, el.selectionStart, el.selectionEnd, marker, marker === "**" ? "bold words" : "italic words");
-    setBody(edit.text);
-    requestAnimationFrame(() => el.setSelectionRange(edit.selStart, edit.selEnd));
+  /** Copies a picture from a pasted web page or doc into the post. */
+  function importFromUrl(src: string): string {
+    const key = reserveKey();
+    const token = `new-${key}`;
+    setImporting((prev) => new Set(prev).add(token));
+    (async () => {
+      try {
+        const res = src.startsWith("data:")
+          ? await fetch(src)
+          : await fetch(`/api/fetch-image?url=${encodeURIComponent(src)}`);
+        if (!res.ok) throw new Error("not copied");
+        const blob = await res.blob();
+        if (!blob.type.startsWith("image/")) throw new Error("not a picture");
+        const ext = blob.type.split("/")[1]?.replace("jpeg", "jpg") || "jpg";
+        const file = await processImage(new File([blob], `pasted.${ext}`, { type: blob.type }));
+        setMediaState((prev) => [...prev, localMedia(file, key)]);
+      } catch {
+        setFailed((prev) => new Set(prev).add(token));
+      } finally {
+        setImporting((prev) => {
+          const next = new Set(prev);
+          next.delete(token);
+          return next;
+        });
+      }
+    })();
+    return token;
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (!body.trim()) {
-      setPreviewing(false);
+    if (importing.size > 0) {
+      setError("Still bringing your pasted pictures in. Try again in a moment.");
+      return;
+    }
+    // Boxes for pictures that never arrived are left out.
+    let finalBody = body
+      .replace(/!\[[^\]]*\]\(photo:([^)\s]+)\)/g, (whole, token: string) =>
+        media.some((m) => mediaTokens(m).includes(token)) ? whole : ""
+      )
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (!finalBody) {
       setError("Write a few words before saving.");
       return;
     }
 
     let mediaPayload;
-    let finalBody = body;
     try {
       const pending = media.filter((m) => m.file);
       if (pending.length > 0) setStatus("uploading");
@@ -277,73 +242,22 @@ export default function PostEditor({
         })}
       </div>
 
-      <div className="sticky top-16 z-10 -mx-2 px-2 py-2 mb-4 flex flex-wrap items-center justify-between gap-2 border-y border-line bg-paper/95 backdrop-blur">
-        <FormatToolbar
-          textarea={textareaRef}
-          value={body}
+      <PhotoLookup.Provider value={lookup}>
+        <RichEditor
+          ref={editorRef}
+          initialMarkdown={existingPost?.body ?? ""}
           onChange={setBody}
-          onAddPhoto={() => photoInputRef.current?.click()}
-          disabled={previewing}
+          addFiles={addFiles}
+          importFromUrl={importFromUrl}
         />
-        <div className="flex rounded-full bg-subtle p-0.5 text-xs font-medium" role="tablist" aria-label="View">
-          {[
-            { label: "Write", on: !previewing },
-            { label: "Preview", on: previewing },
-          ].map((tab) => (
-            <button
-              key={tab.label}
-              type="button"
-              role="tab"
-              aria-selected={tab.on}
-              onClick={() => setPreviewing(tab.label === "Preview")}
-              className={`h-7 px-3 rounded-full ${tab.on ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"}`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <input ref={photoInputRef} type="file" accept="image/*,video/*" onChange={addPhotoHere} className="hidden" />
-
-      {previewing ? (
-        <div className="min-h-64">
-          {body.trim() ? (
-            <PostBody body={body} photos={previewPhotos} preview />
-          ) : (
-            <p className="text-faint text-lg">Nothing to preview yet.</p>
-          )}
-        </div>
-      ) : (
-        <textarea
-          ref={textareaRef}
-          placeholder="Tell your story… Leave a blank line between paragraphs. Select words and use the buttons above to style them, or paste a picture right where it goes."
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          onKeyDown={handleShortcut}
-          onPaste={handlePaste}
-          onDrop={handleDrop}
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-          }}
-          className="w-full min-h-64 bg-transparent text-lg leading-[1.75] placeholder:text-faint resize-none field-sizing-content focus:outline-none"
-        />
-      )}
-
-      {pasteNote && (
-        <p className="mt-3 rounded-lg bg-accent-soft px-4 py-3 text-sm text-accent flex items-start justify-between gap-3">
-          <span>{pasteNote}</span>
-          <button type="button" onClick={() => setPasteNote("")} aria-label="Dismiss" className="leading-none">
-            &times;
-          </button>
-        </p>
-      )}
+      </PhotoLookup.Provider>
 
       <div className="mt-10 pt-8 border-t border-line">
         <MediaManager
           items={media}
           onChange={setMedia}
           isPlaced={isPlaced}
-          onPlace={(item) => placePhoto(item)}
+          onPlace={(item) => editorRef.current?.insertPhotos([mediaToken(item)])}
         />
       </div>
 
