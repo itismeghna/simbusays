@@ -1,8 +1,8 @@
-*In which a lion of considerable intelligence leaves his windowsill, takes two trains and a bus to Ullswater, and proves that you don't need a car, or a travel buddy, to reach the Lake District. You need a timetable and a good attitude. I brought both.*
+*In which a lion of considerable intelligence leaves his windowsill, takes two trains and a bus to Ullswater, and proves that you don't need a car, or a travel buddy, to reach the Lake District. You need a timetable and a good attitude. I brought both. This is Day 1 of our two-and-a-half-day trip.*
 
 ## The day in short
 
-- We went from Leeds to Pooley Bridge, a little village on the shores of Ullswater, by two trains and a bus. No car needed.
+- Day 1 of our two-and-a-half-day trip: we went from Leeds to Pooley Bridge, a little village on the shores of Ullswater, by two trains and a bus. No car needed.
 - In winter the bus only comes every couple of hours, so we spent a happy two hours exploring Penrith on the way: a free museum full of glittering rocks, a festive pie, a cosy inn, and a bookshop that serves mulled wine.
 - The big lesson: travelling solo and car-free isn't just possible, it's a joy.
 
@@ -168,8 +168,8 @@ Finally, meet people. Stay in a hostel and cook in the shared kitchen, chat to t
 - Got a question about getting to Ullswater? Ask below, and my human will answer.
 - Pop your email in the box below to hear when the next post is up.
 
-**Next time on Simbu Says:** the big one. A 21-mile walk along Ullswater, with an early start. My human is excited. I am conserving energy, which is lion for napping.
+**Next time on Simbu Says:** Day 2, the big one. A 21-mile walk along Ullswater, with an early start. My human is excited. I am conserving energy, which is lion for napping.
 
-Goodnight from Pooley Bridge.
+That's Day 1 done. Goodnight from Pooley Bridge.
 
 *Simbu 🦁🌱 (my human says hello too)*
