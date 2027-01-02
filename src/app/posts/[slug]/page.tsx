@@ -48,7 +48,7 @@ export default async function PostPage({
 
   return (
     <article className="mx-auto max-w-[720px] px-4 sm:px-6 pt-10 sm:pt-14">
-      <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink mb-10">
+      <Link href="/" className="flex w-fit items-center gap-1.5 text-sm text-muted hover:text-ink mb-10">
         <ArrowLeftIcon className="w-4 h-4" />
         All stories
       </Link>
@@ -64,7 +64,7 @@ export default async function PostPage({
       {categoryLabel(post.category) && (
         <Link
           href={`/?category=${post.category}`}
-          className="inline-block text-xs font-medium uppercase tracking-wider text-accent hover:underline underline-offset-4 mb-4"
+          className="block w-fit text-xs font-medium uppercase tracking-wider text-accent hover:underline underline-offset-4 mb-3"
         >
           {categoryLabel(post.category)}
         </Link>
